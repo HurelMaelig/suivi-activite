@@ -65,11 +65,32 @@ function SignedIn({ s }: { s: SyncState }) {
   )
 }
 
+// Demande en cours, gardée sur l'appareil : iOS peut fermer l'app pendant qu'on va lire l'e-mail,
+// et il ne faut pas avoir à en redemander un autre (l'envoi est limité).
+const PENDING_KEY = 'connexion-en-cours'
+
+function readPending(): string | null {
+  try {
+    return localStorage.getItem(PENDING_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writePending(email: string | null) {
+  try {
+    if (email === null) localStorage.removeItem(PENDING_KEY)
+    else localStorage.setItem(PENDING_KEY, email)
+  } catch {
+    // sans stockage, il faudra passer par « J’ai déjà reçu un e-mail »
+  }
+}
+
 function SignIn() {
   const online = useOnline()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => readPending() ?? '')
   const [code, setCode] = useState('')
-  const [step, setStep] = useState<'email' | 'code'>('email')
+  const [step, setStep] = useState<'email' | 'code'>(() => (readPending() === null ? 'email' : 'code'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -93,6 +114,8 @@ function SignIn() {
           e.preventDefault()
           void run(async () => {
             await sendCode(email)
+            writePending(email.trim())
+            setCode('')
             setStep('code')
           })
         }}
@@ -108,6 +131,19 @@ function SignIn() {
         <button type="submit" className="button primary" disabled={busy || !online || !email.includes('@')}>
           Recevoir l’e-mail de connexion
         </button>
+        <button
+          type="button"
+          className="button"
+          disabled={busy || !email.includes('@')}
+          onClick={() => {
+            setError('')
+            writePending(email.trim())
+            setStep('code')
+          }}
+        >
+          J’ai déjà reçu un e-mail
+        </button>
+        <p className="muted small">Environ 2 e-mails par heure au maximum. Le lien est valable une heure, et seul celui du dernier e-mail marche.</p>
       </form>
     )
   }
@@ -117,11 +153,14 @@ function SignIn() {
       className="form"
       onSubmit={(e) => {
         e.preventDefault()
-        void run(() => verifyCode(email, code))
+        void run(async () => {
+          await verifyCode(email, code)
+          writePending(null)
+        })
       }}
     >
       <p className="muted small">
-        Un e-mail a été envoyé à <strong>{email}</strong> (pense aux indésirables). <strong>Ne touche pas le lien</strong> : il ouvrirait Safari
+        Ouvre le dernier e-mail envoyé à <strong>{email}</strong> (pense aux indésirables). <strong>Ne touche pas le lien</strong> : il ouvrirait Safari
         et serait alors déjà utilisé. Fais un appui long sur « Sign in », choisis « Copier le lien », puis colle-le ici.
       </p>
       <Field label="Lien (ou code) reçu par e-mail">
@@ -140,7 +179,16 @@ function SignIn() {
       <button type="submit" className="button primary" disabled={busy || parseAuthInput(code).kind === 'invalid'}>
         Valider
       </button>
-      <button type="button" className="button" onClick={() => setStep('email')} disabled={busy}>
+      <button
+        type="button"
+        className="button"
+        disabled={busy}
+        onClick={() => {
+          writePending(null)
+          setError('')
+          setStep('email')
+        }}
+      >
         Changer d’adresse ou renvoyer l’e-mail
       </button>
     </form>

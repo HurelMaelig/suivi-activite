@@ -155,7 +155,7 @@ export async function initSync() {
 }
 
 function authError(error: { message?: string; status?: number }): Error {
-  if (error.status === 429) return new Error('Trop de demandes : attends quelques minutes avant de redemander un code.')
+  if (error.status === 429) return new Error('Trop d’e-mails demandés : Supabase en limite l’envoi (environ 2 par heure). Attends une heure sans redemander, ou utilise le lien du dernier e-mail reçu s’il a moins d’une heure.')
   if (/expired|invalid/i.test(error.message ?? '')) return new Error('Lien ou code expiré, ou déjà utilisé. Demande un nouvel e-mail.')
   if (/fetch|network/i.test(error.message ?? '')) return new Error('Pas de réseau, ou serveur indisponible.')
   return new Error(error.message || 'Erreur de connexion.')
@@ -175,6 +175,20 @@ export type AuthInput =
   | { kind: 'link'; tokenHash: string; type: 'magiclink' | 'signup' | 'invite' | 'email' }
   | { kind: 'invalid'; reason: string }
 
+// Certaines messageries remplacent le lien par une redirection (https://www.google.com/url?q=…) :
+// on retrouve l'adresse d'origine, rangée dans un paramètre.
+function unwrapLink(url: URL): URL {
+  for (const value of url.searchParams.values()) {
+    if (!/^https?:\/\/[^/]+\/auth\/v1\/verify\?/.test(value)) continue
+    try {
+      return new URL(value)
+    } catch {
+      // adresse illisible : on garde le lien tel quel
+    }
+  }
+  return url
+}
+
 // Le texte collé peut être le code à 6 chiffres ou le lien « Sign in » de l'e-mail.
 // Le lien contient un jeton qu'on valide ici même, sans ouvrir Safari.
 export function parseAuthInput(text: string): AuthInput {
@@ -183,7 +197,7 @@ export function parseAuthInput(text: string): AuthInput {
   if (link) {
     let url: URL
     try {
-      url = new URL(link)
+      url = unwrapLink(new URL(link))
     } catch {
       return { kind: 'invalid', reason: 'Lien non reconnu.' }
     }

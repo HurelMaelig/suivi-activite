@@ -17,6 +17,15 @@ describe('connexion : lien ou code collé', () => {
     expect(r.kind).toBe('link')
   })
 
+  it('retrouve le lien derrière une redirection de messagerie', () => {
+    const link = 'https://abc.supabase.co/auth/v1/verify?token=t2&type=magiclink&redirect_to=https://exemple.fr/'
+    expect(parseAuthInput('https://www.google.com/url?q=' + encodeURIComponent(link) + '&source=gmail')).toEqual({
+      kind: 'link',
+      tokenHash: 't2',
+      type: 'magiclink',
+    })
+  })
+
   it('accepte un code à 6 chiffres', () => {
     expect(parseAuthInput('123 456')).toEqual({ kind: 'code', code: '123456' })
   })
