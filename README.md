@@ -51,7 +51,7 @@ La synchronisation (`src/sync/`) envoie les changements locaux, puis récupère 
 
 Ne mets **jamais** la clé `secret` / `service_role` ni le mot de passe de la base dans l'app ou dans Git.
 
-**Pause du projet gratuit** : Supabase met en pause un projet gratuit inactif depuis environ 7 jours. Le workflow `.github/workflows/keep-alive.yml` envoie une petite requête le lundi et le jeudi pour l'éviter. Si le projet est quand même en pause, l'app l'indique et reste utilisable en local ; il suffit de le relancer depuis le tableau de bord Supabase (**Restore project**).
+**Pause du projet gratuit** : Supabase met en pause un projet gratuit peu actif pendant 7 jours. Le workflow `.github/workflows/keep-alive.yml` envoie quelques requêtes toutes les 6 heures pour **réduire ce risque, sans garantie** : Supabase ne définit pas précisément l'activité requise (un passage deux fois par semaine n'a pas suffi en novembre 2026). GitHub désactive aussi les workflows programmés d'un dépôt public après 60 jours sans activité : il faut alors les réactiver dans l'onglet Actions. Si le projet est quand même en pause, l'app l'indique et reste utilisable en local ; il suffit de le relancer depuis le tableau de bord Supabase (**Restore project**).
 
 ## Tests
 
