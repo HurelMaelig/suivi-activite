@@ -98,7 +98,7 @@ function SalleHome({ workouts, templates, exercises }: { workouts: Workout[]; te
                   <span>
                     <span className="row-title">{w.name}</span>
                     <span className="muted small">
-                      {formatShort(w.date)} · {formatDuration(w.durationMin)} · {sets} séries
+                      {formatShort(w.date)} · {formatDuration(w.durationMin)} · {w.source === 'garmin' ? 'Garmin' : w.source === 'fichier' ? 'fichier' : `${sets} séries`}
                     </span>
                   </span>
                   <span className="muted small">Modifier</span>

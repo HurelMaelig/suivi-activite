@@ -36,6 +36,8 @@ export function useSync(): SyncState {
 }
 
 let client: SupabaseClient | null = null
+export const supabaseClient = () => client
+export const currentUserId = () => userId
 let remote: Remote | null = null
 let userId: string | null = null
 
@@ -71,6 +73,10 @@ function errorMessage(e: unknown): string {
   return `${FAIL_MSG} Détail : ${msg}`
 }
 
+// Actions lancées après chaque synchronisation réussie (import Garmin)
+const afterSync = new Set<() => void>()
+export const onSynced = (f: () => void) => afterSync.add(f)
+
 let timer: ReturnType<typeof setTimeout> | undefined
 let running = false
 let again = false
@@ -99,6 +105,7 @@ export async function syncNow() {
     const lastSync = new Date().toISOString()
     writeMeta({ cursor: r.cursor, lastSync })
     set({ status: 'idle', lastSync, error: null })
+    afterSync.forEach((f) => f())
   } catch (e) {
     set({ status: 'error', error: errorMessage(e) })
   } finally {

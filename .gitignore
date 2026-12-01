@@ -6,3 +6,5 @@ dev-dist
 .env.*
 .claude
 PROMPT_CLAUDE_CODE.md
+supabase/.temp
+supabase/.branches

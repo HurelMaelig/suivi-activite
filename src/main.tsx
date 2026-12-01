@@ -7,8 +7,10 @@ import './components.css'
 import { App } from './App'
 import { initTheme } from './lib/theme'
 import { initSync } from './sync'
+import { initGarmin } from './sync/garmin'
 
 initTheme()
+initGarmin()
 void initSync()
 
 // Installe le service worker : c'est lui qui permet le fonctionnement hors ligne.

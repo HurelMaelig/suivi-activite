@@ -48,6 +48,7 @@ export interface Workout extends Base {
   entries: WorkoutEntry[]
   feeling: Feeling | null
   finished: boolean
+  source?: 'garmin' | 'fichier' // absent : séance saisie dans l'app
 }
 
 export type CardioType = 'course' | 'velo' | 'natation'
@@ -58,8 +59,9 @@ export interface Cardio extends Base {
   distanceKm: number
   durationMin: number
   avgHr: number | null
-  source: 'manuelle' | 'strava' | 'fichier'
+  source: 'manuelle' | 'strava' | 'garmin' | 'fichier'
   notes: string
+  startTime?: string // heure de début « AAAA-MM-JJ HH:MM:SS » (activités importées)
 }
 
 // Valeurs pour 100 g
@@ -112,7 +114,7 @@ export interface Measure extends Base {
 export interface Steps extends Base {
   date: string
   count: number
-  source: 'manuel' | 'raccourci'
+  source: 'manuel' | 'raccourci' | 'garmin'
 }
 
 export type Sex = 'homme' | 'femme'

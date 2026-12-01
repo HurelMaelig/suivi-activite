@@ -22,6 +22,8 @@ import { MINUTES, useAvailableMinutes, useOnline } from '../lib/prefs'
 import { CARDIO_LABEL } from '../lib/labels'
 import { useSync } from '../sync'
 import { syncLabel } from '../components/SyncCard'
+import { garminLabel } from '../components/GarminCard'
+import { useGarmin } from '../sync/garmin'
 
 
 export function Accueil() {
@@ -273,6 +275,7 @@ function ServicesCard() {
   const online = useOnline()
   const state = useSync()
   const sync = syncLabel(state)
+  const garmin = garminLabel(useGarmin(), !!state.email)
   return (
     <section className="card">
       <h2>Connexions</h2>
@@ -288,12 +291,10 @@ function ServicesCard() {
           </a>
         </li>
         <li>
-          <span>Strava (Garmin)</span>
-          <span className="muted">Phase 3</span>
-        </li>
-        <li>
-          <span>Pas automatiques</span>
-          <span className="muted">Phase 3</span>
+          <span>Garmin (activités et pas)</span>
+          <a href="#reglages" className={garmin.tone === 'error' ? 'error' : garmin.tone}>
+            {garmin.text}
+          </a>
         </li>
       </ul>
       {state.status === 'error' && state.error && <p className="note">{state.error}</p>}

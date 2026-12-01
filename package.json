@@ -7,14 +7,17 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy:garmin": "supabase functions deploy garmin --no-verify-jwt --use-api --project-ref ydaeicixwvyndfjstyxk"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
+    "@garmin/fitsdk": "^21.222.0",
     "@supabase/supabase-js": "^2.119.0",
     "@zxing/browser": "^0.2.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
+    "fflate": "^0.8.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -23,6 +26,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
     "fake-indexeddb": "^6.2.8",
+    "happy-dom": "^21.0.4",
+    "supabase": "^3.5.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vite-plugin-pwa": "^2.0.0",

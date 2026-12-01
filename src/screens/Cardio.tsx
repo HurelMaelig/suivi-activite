@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FileImport } from '../components/FileImport'
 import { db, remove, save, stamp } from '../db/db'
 import { useCardio, useSettings } from '../db/hooks'
 import type { Cardio as CardioRow, CardioType } from '../db/types'
@@ -52,7 +53,7 @@ export function Cardio() {
           <>
             <p className="muted small">
               {formatRelative(last.date)}
-              {last.source !== 'manuelle' ? ` · ${last.source}` : ''}
+              {last.source === 'garmin' ? ' · Garmin' : last.source === 'fichier' ? ' · fichier' : ''}
             </p>
             <div className="metrics">
               <div>
@@ -79,6 +80,7 @@ export function Cardio() {
         <button type="button" className="button primary" onClick={() => setEditing('new')}>
           <IconPlus size={20} /> Ajouter une sortie
         </button>
+        <FileImport type={type} />
       </section>
 
       <section className="card">
