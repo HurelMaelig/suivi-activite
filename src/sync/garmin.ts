@@ -48,13 +48,20 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (error) {
     // Le corps de la réponse porte un code d'erreur traduisible
     let code = ''
+    let detail = ''
     try {
       const ctx = (error as { context?: Response }).context
-      if (ctx && typeof ctx.json === 'function') code = (await ctx.json())?.error ?? ''
+      if (ctx && typeof ctx.json === 'function') {
+        const b = await ctx.json()
+        code = b?.error ?? ''
+        detail = b?.detail ?? ''
+      }
     } catch {
       // réponse illisible
     }
-    throw new Error(MESSAGES[code] ?? FALLBACK)
+    // Le détail (étape et code de Garmin) aide à comprendre une panne
+    const text = MESSAGES[code] ?? FALLBACK
+    throw new Error(detail ? `${text} (détail : ${detail})` : code && !MESSAGES[code] ? `${text} (détail : ${code})` : text)
   }
   return data as T
 }

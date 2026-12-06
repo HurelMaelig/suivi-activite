@@ -29,9 +29,22 @@ class Fail extends Error {
   constructor(
     public code: string,
     public status = 400,
+    public detail = '', // étape et code HTTP de Garmin, pour comprendre une panne
   ) {
     super(code)
   }
+}
+
+const HEADERS = { 'User-Agent': 'suivi-activite/1.0 (usage personnel)' }
+
+// Garmin a répondu autrement que prévu : on garde une trace (sans clé ni jeton) et on renvoie un code clair
+async function garminError(step: string, res: Response): Promise<Fail> {
+  const body = (await res.text().catch(() => '')).slice(0, 300)
+  console.error(`Garmin ${step} : HTTP ${res.status}`, body)
+  const detail = `${step} ${res.status}`
+  if (res.status === 401 || res.status === 403) return new Fail('garmin_key_invalid', 400, detail)
+  if (res.status === 429) return new Fail('garmin_rate_limited', 429, detail)
+  return new Fail('garmin_unavailable', 502, detail)
 }
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -50,10 +63,21 @@ function checkRange(body: Record<string, unknown>): { start: string; end: string
 
 // Échange la clé contre un jeton d'accès (valable 24 h au plus)
 async function exchangeKey(key: string): Promise<{ token: string; expiresAt: string }> {
-  const res = await fetch(GARMIN + TOKEN_PATH, { method: 'POST', headers: { Accept: '*/*', Authorization: `ApiKey ${key}` } })
-  if (res.status === 401 || res.status === 403 || res.status === 404) throw new Fail('garmin_key_invalid')
-  if (!res.ok) throw new Fail('garmin_unavailable', 502)
-  const token = (await res.text()).trim()
+  const res = await fetch(GARMIN + TOKEN_PATH, { method: 'POST', headers: { ...HEADERS, Accept: '*/*', Authorization: `ApiKey ${key}` } })
+  if (res.status === 404) throw new Fail('garmin_key_invalid', 400, 'jeton 404')
+  if (!res.ok) throw await garminError('jeton', res)
+  let token = (await res.text()).trim()
+  // Le jeton peut arriver seul ou dans un objet JSON
+  if (token.startsWith('{')) {
+    try {
+      const o = JSON.parse(token)
+      token = String(o.access_token ?? o.accessToken ?? o.token ?? '')
+    } catch {
+      token = ''
+    }
+  }
+  if (token.startsWith('"')) token = token.replace(/^"|"$/g, '')
+  if (!token) throw new Fail('garmin_unavailable', 502, 'jeton vide')
   let exp = Date.now() / 1000 + 3600
   try {
     const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
@@ -76,10 +100,8 @@ async function accessToken(userId: string): Promise<string> {
 }
 
 async function garminGet(token: string, path: string): Promise<unknown> {
-  const res = await fetch(GARMIN + path, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } })
-  if (res.status === 401 || res.status === 403) throw new Fail('garmin_key_invalid')
-  if (res.status === 429) throw new Fail('garmin_rate_limited', 429)
-  if (!res.ok) throw new Fail('garmin_unavailable', 502)
+  const res = await fetch(GARMIN + path, { headers: { ...HEADERS, Accept: 'application/json', Authorization: `Bearer ${token}` } })
+  if (!res.ok) throw await garminError(path.split('/')[1] ?? 'donnees', res)
   const text = await res.text()
   return text ? JSON.parse(text) : null
 }
@@ -89,7 +111,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 // Seuls les champs utiles à l'app sont renvoyés
 async function activities(token: string, start: string, end: string) {
   const out = []
-  const limit = 100
+  const limit = 99 // valeur par défaut de Garmin
   for (let page = 0; page < 20; page++) {
     const params = new URLSearchParams({ start: String(page * limit), limit: String(limit), startDate: start, endDate: end })
     const list = await garminGet(token, `/activitylist-service/activities/search/activities?${params}`)
@@ -178,8 +200,8 @@ Deno.serve(async (req) => {
         throw new Fail('unknown_action')
     }
   } catch (e) {
-    if (e instanceof Fail) return json({ error: e.code }, e.status)
+    if (e instanceof Fail) return json({ error: e.code, detail: e.detail }, e.status)
     console.error(e)
-    return json({ error: 'server_error' }, 500)
+    return json({ error: 'server_error', detail: e instanceof Error ? e.message.slice(0, 120) : '' }, 500)
   }
 })
