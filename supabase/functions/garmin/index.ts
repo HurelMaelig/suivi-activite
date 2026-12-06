@@ -35,7 +35,15 @@ class Fail extends Error {
   }
 }
 
-const HEADERS = { 'User-Agent': 'suivi-activite/1.0 (usage personnel)' }
+// Garmin répond « 500 » à certaines requêtes venant du serveur alors que la même clé marche depuis un PC.
+// On essaie donc plusieurs présentations, et on garde celle qui marche pour les appels suivants.
+const VARIANTS: Record<string, string>[] = [
+  { 'User-Agent': 'curl/8.9.1' },
+  { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) WindowsPowerShell/5.1.26100.1', 'Content-Type': 'application/x-www-form-urlencoded' },
+  {},
+]
+let variant = 0
+const headers = () => VARIANTS[variant]
 
 // Garmin a répondu autrement que prévu : on garde une trace (sans clé ni jeton) et on renvoie un code clair
 async function garminError(step: string, res: Response): Promise<Fail> {
@@ -63,7 +71,18 @@ function checkRange(body: Record<string, unknown>): { start: string; end: string
 
 // Échange la clé contre un jeton d'accès (valable 24 h au plus)
 async function exchangeKey(key: string): Promise<{ token: string; expiresAt: string }> {
-  const res = await fetch(GARMIN + TOKEN_PATH, { method: 'POST', headers: { ...HEADERS, Accept: '*/*', Authorization: `ApiKey ${key}` } })
+  let res: Response | null = null
+  for (let i = 0; i < VARIANTS.length; i++) {
+    const v = (variant + i) % VARIANTS.length
+    res = await fetch(GARMIN + TOKEN_PATH, { method: 'POST', body: '', headers: { ...VARIANTS[v], Accept: '*/*', Authorization: `ApiKey ${key}` } })
+    console.log(`Garmin jeton, essai ${v} : HTTP ${res.status}`)
+    if (res.status < 500) {
+      variant = v
+      break
+    }
+    await res.body?.cancel()
+  }
+  if (!res) throw new Fail('garmin_unavailable', 502, 'jeton')
   if (res.status === 404) throw new Fail('garmin_key_invalid', 400, 'jeton 404')
   if (!res.ok) throw await garminError('jeton', res)
   let token = (await res.text()).trim()
@@ -100,7 +119,7 @@ async function accessToken(userId: string): Promise<string> {
 }
 
 async function garminGet(token: string, path: string): Promise<unknown> {
-  const res = await fetch(GARMIN + path, { headers: { ...HEADERS, Accept: 'application/json', Authorization: `Bearer ${token}` } })
+  const res = await fetch(GARMIN + path, { headers: { ...headers(), Accept: 'application/json', Authorization: `Bearer ${token}` } })
   if (!res.ok) throw await garminError(path.split('/')[1] ?? 'donnees', res)
   const text = await res.text()
   return text ? JSON.parse(text) : null
