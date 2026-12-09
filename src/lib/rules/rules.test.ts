@@ -129,6 +129,18 @@ describe('séance suggérée', () => {
     expect(legs.minutes).toBeLessThanOrEqual(80)
   })
 
+  it('garde les exercices liés (superset) ensemble, même en séance courte', () => {
+    const dosTri = templates[0]
+    const group = dosTri.exerciseIds.slice(3, 6) // dernier exercice de dos + les 2 de triceps
+    const linked = { ...dosTri, links: group.slice(0, 2) }
+    const plan = planSession(linked, templates, exercises, [], 30)
+    const ids = plan.main.map((e) => e.id)
+    const present = group.filter((id) => ids.includes(id))
+    expect(present.length === 0 || present.length === group.length).toBe(true)
+    expect(ids.indexOf(group[1])).toBe(ids.indexOf(group[0]) + 1)
+    expect(plan.linkNext).toEqual(group.slice(0, 2))
+  })
+
   it('change d’exercice d’abdos à chaque séance', () => {
     const first = pickAbs(exercises, [])!
     const w = workout({ entries: [{ exerciseId: first.id, name: first.name, sets: [] }] })

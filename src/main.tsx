@@ -8,8 +8,10 @@ import { App } from './App'
 import { initTheme } from './lib/theme'
 import { initSync } from './sync'
 import { initGarmin } from './sync/garmin'
+import { initDedupe } from './sync/dedupe'
 
 initTheme()
+initDedupe()
 initGarmin()
 void initSync()
 

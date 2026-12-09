@@ -3,7 +3,8 @@ import { db, remove, save, stamp } from '../../db/db'
 import type { Exercise, Muscle, Template } from '../../db/types'
 import { DeleteButton, Field, NumInput, Segmented, Sheet } from '../../components/ui'
 import { IconDown, IconMinus, IconPlus, IconUp } from '../../components/icons'
-import { MUSCLE_LABEL } from '../../lib/labels'
+import { linkLabel, MUSCLE_LABEL } from '../../lib/labels'
+import { linkedGroups } from '../../lib/rules/workout'
 
 const MUSCLES = Object.keys(MUSCLE_LABEL) as Muscle[]
 
@@ -45,7 +46,17 @@ export function ExercisesSheet({ exercises, onClose }: { exercises: Exercise[]; 
   )
 }
 
-function ExerciseForm({ exercise, onDone, onClose }: { exercise: Exercise | null; onDone: () => void; onClose: () => void }) {
+export function ExerciseForm({
+  exercise,
+  onDone,
+  onClose,
+  onSaved,
+}: {
+  exercise: Exercise | null
+  onDone: () => void
+  onClose: () => void
+  onSaved?: (e: Exercise) => void
+}) {
   const [d, setD] = useState(() => ({
     name: exercise?.name ?? '',
     muscle: exercise?.muscle ?? ('pecs' as Muscle),
@@ -68,7 +79,11 @@ function ExerciseForm({ exercise, onDone, onClose }: { exercise: Exercise | null
           if (!valid) return
           const data = { ...d, name: d.name.trim() }
           if (exercise) await save(db.exercises, { ...exercise, ...data })
-          else await db.exercises.put(stamp<Exercise>(data))
+          else {
+            const created = stamp<Exercise>(data)
+            await db.exercises.put(created)
+            onSaved?.(created)
+          }
           onDone()
         }}
       >
@@ -199,6 +214,11 @@ function TemplateForm({
   const [name, setName] = useState(template?.name ?? '')
   const [optional, setOptional] = useState(template?.optional ?? false)
   const [ids, setIds] = useState<string[]>(() => (template?.exerciseIds ?? []).filter((id) => byId.has(id)))
+  const [links, setLinks] = useState<string[]>(() => template?.links ?? [])
+  const [creating, setCreating] = useState(false)
+  const toggleLink = (id: string) => setLinks((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]))
+  const groups = linkedGroups(ids, links)
+  const groupOf = new Map(groups.flatMap((g) => g.map((id) => [id, g] as const)))
   const available = exercises.filter((e) => !ids.includes(e.id) && e.muscle !== 'abdos')
 
   const move = (i: number, delta: number) =>
@@ -209,6 +229,10 @@ function TemplateForm({
       return next
     })
 
+  if (creating) {
+    return <ExerciseForm exercise={null} onDone={() => setCreating(false)} onClose={onClose} onSaved={(e) => setIds((l) => [...l, e.id])} />
+  }
+
   return (
     <Sheet title={template ? 'Modifier la séance type' : 'Nouvelle séance type'} onClose={onClose}>
       <form
@@ -216,7 +240,8 @@ function TemplateForm({
         onSubmit={async (e) => {
           e.preventDefault()
           if (!name.trim()) return
-          const data = { name: name.trim(), optional, exerciseIds: ids }
+          // On ne garde que les liens vers un exercice suivant existant
+          const data = { name: name.trim(), optional, exerciseIds: ids, links: links.filter((id) => ids.indexOf(id) >= 0 && ids.indexOf(id) < ids.length - 1) }
           if (template) await save(db.templates, { ...template, ...data })
           else await db.templates.put(stamp<Template>({ ...data, order: nextOrder }))
           onDone()
@@ -230,23 +255,44 @@ function TemplateForm({
           En option (proposée seulement s’il reste du temps)
         </label>
         <p className="muted small">Un exercice d’abdos est ajouté automatiquement à chaque séance.</p>
+        <p className="muted small">Pour faire un superset ou un biset, touche « Lier au suivant » : les exercices s’enchaînent, avec le repos seulement à la fin du tour.</p>
         <ol className="row-list">
-          {ids.map((id, i) => (
-            <li key={id} className="row static">
-              <span className="row-title">{byId.get(id)?.name}</span>
-              <span className="row-actions">
-                <button type="button" className="icon-button" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Monter">
-                  <IconUp />
-                </button>
-                <button type="button" className="icon-button" disabled={i === ids.length - 1} onClick={() => move(i, 1)} aria-label="Descendre">
-                  <IconDown />
-                </button>
-                <button type="button" className="icon-button" onClick={() => setIds((l) => l.filter((x) => x !== id))} aria-label="Retirer">
-                  <IconMinus />
-                </button>
-              </span>
-            </li>
-          ))}
+          {ids.map((id, i) => {
+            const g = groupOf.get(id) ?? [id]
+            const linked = links.includes(id) && i < ids.length - 1
+            return (
+              <li key={id} className={g.length > 1 ? 'linked-item' : undefined}>
+                {g.length > 1 && g[0] === id && <p className="link-label">{linkLabel(g.map((x) => byId.get(x)?.muscle ?? 'autre'))}</p>}
+                <div className="row static">
+                  <span className="row-title">{byId.get(id)?.name}</span>
+                  <span className="row-actions">
+                    <button type="button" className="icon-button" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Monter">
+                      <IconUp />
+                    </button>
+                    <button type="button" className="icon-button" disabled={i === ids.length - 1} onClick={() => move(i, 1)} aria-label="Descendre">
+                      <IconDown />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => {
+                        setIds((l) => l.filter((x) => x !== id))
+                        setLinks((l) => l.filter((x) => x !== id))
+                      }}
+                      aria-label="Retirer"
+                    >
+                      <IconMinus />
+                    </button>
+                  </span>
+                </div>
+                {i < ids.length - 1 && (
+                  <button type="button" className={`link-toggle ${linked ? 'on' : ''}`} aria-pressed={linked} onClick={() => toggleLink(id)}>
+                    {linked ? 'Lié au suivant (toucher pour délier)' : 'Lier au suivant'}
+                  </button>
+                )}
+              </li>
+            )
+          })}
         </ol>
         {available.length > 0 && (
           <Field label="Ajouter un exercice">
@@ -266,6 +312,9 @@ function TemplateForm({
             </select>
           </Field>
         )}
+        <button type="button" className="button" onClick={() => setCreating(true)}>
+          <IconPlus size={20} /> Créer un exercice
+        </button>
         <button type="submit" className="button primary" disabled={!name.trim()}>
           Enregistrer
         </button>

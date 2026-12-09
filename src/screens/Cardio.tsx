@@ -42,6 +42,7 @@ export function Cardio() {
   const weeks = Array.from({ length: 8 }, (_, i) => addDays(monday, -7 * (7 - i)))
   const yearKm = list.filter((a) => a.date >= yearStart(key)).reduce((s, a) => s + a.distanceKm, 0)
   const yearGoal = settings.goals.yearlyKm[type]
+  const weekUp = list.filter((a) => a.date >= monday).reduce((s, a) => s + (a.elevationM ?? 0), 0)
 
   return (
     <>
@@ -72,6 +73,12 @@ export function Cardio() {
                 <span className="stat-label">FC moy.</span>
                 <span className="metric">{last.avgHr ? `${last.avgHr} bpm` : '—'}</span>
               </div>
+              {type !== 'natation' && (
+                <div>
+                  <span className="stat-label">D+</span>
+                  <span className="metric">{last.elevationM ? `${fmt0(last.elevationM)} m` : '—'}</span>
+                </div>
+              )}
             </div>
           </>
         ) : (
@@ -104,6 +111,7 @@ export function Cardio() {
         ) : (
           <p className="ok">Volume de la semaine atteint. Récupère bien.</p>
         )}
+        {type !== 'natation' && weekUp > 0 && <p className="small">Dénivelé positif cette semaine : <strong>{fmt0(weekUp)} m</strong></p>}
         <p className="muted small">
           Semaine précédente : {kmText(type, plan.lastWeek)}. Le volume conseillé ne dépasse jamais +10 % d’une semaine à l’autre, jusqu’à ton objectif de{' '}
           {kmText(type, settings.goals.weeklyKm[type])}.
@@ -145,6 +153,7 @@ export function Cardio() {
                   <span className="muted small">
                     {formatShort(a.date)} · {speedText(a)}
                     {a.avgHr ? ` · ${a.avgHr} bpm` : ''}
+                    {a.elevationM ? ` · D+ ${fmt0(a.elevationM)} m` : ''}
                   </span>
                 </span>
                 <span className="muted small">Modifier</span>
@@ -166,6 +175,7 @@ function CardioSheet({ activity, type, onClose }: { activity: CardioRow | null; 
   const [distance, setDistance] = useState<number | null>(activity ? (swim ? activity.distanceKm * 1000 : activity.distanceKm) : null)
   const [duration, setDuration] = useState(activity ? durationText(activity.durationMin) : '')
   const [hr, setHr] = useState<number | null>(activity?.avgHr ?? null)
+  const [up, setUp] = useState<number | null>(activity?.elevationM ?? null)
   const [notes, setNotes] = useState(activity?.notes ?? '')
 
   const minutes = parseDuration(duration)
@@ -179,7 +189,15 @@ function CardioSheet({ activity, type, onClose }: { activity: CardioRow | null; 
         onSubmit={async (e) => {
           e.preventDefault()
           if (!valid) return
-          const data = { date, type: t, distanceKm: km, durationMin: minutes, avgHr: hr ? Math.round(hr) : null, notes: notes.trim() }
+          const data = {
+            date,
+            type: t,
+            distanceKm: km,
+            durationMin: minutes,
+            avgHr: hr ? Math.round(hr) : null,
+            elevationM: !swim && up ? Math.round(up) : null,
+            notes: notes.trim(),
+          }
           if (activity) await save(db.cardio, { ...activity, ...data })
           else await db.cardio.put(stamp<CardioRow>({ ...data, source: 'manuelle' }))
           onClose()
@@ -198,9 +216,16 @@ function CardioSheet({ activity, type, onClose }: { activity: CardioRow | null; 
         </div>
         {valid && <p className="muted small">{speedText({ type: t, distanceKm: km, durationMin: minutes })}</p>}
         {duration && !(minutes > 0) && <p className="error">Durée non reconnue.</p>}
-        <Field label="Fréquence cardiaque moyenne (facultatif)">
-          <NumInput value={hr} onChange={setHr} decimals={false} placeholder="145" />
-        </Field>
+        <div className="grid-2">
+          <Field label="FC moyenne (facultatif)">
+            <NumInput value={hr} onChange={setHr} decimals={false} placeholder="145" />
+          </Field>
+          {!swim && (
+            <Field label="D+ en m (facultatif)">
+              <NumInput value={up} onChange={setUp} decimals={false} placeholder="250" />
+            </Field>
+          )}
+        </div>
         <Field label="Notes (facultatif)">
           <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>

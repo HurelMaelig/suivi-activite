@@ -56,6 +56,19 @@
   box-sizing: border-box;
 }
 
+/* Seule la zone de contenu défile : l'en-tête et la barre du bas restent en place,
+   même avec le rebond de défilement ou le clavier d'iOS. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#root {
+  height: 100%;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -77,15 +90,16 @@ p {
 }
 
 .app {
+  display: flex;
+  flex-direction: column;
   max-width: 600px;
+  height: 100%;
   margin: 0 auto;
-  min-height: 100dvh;
 }
 
 /* En-tête */
 .topbar {
-  position: sticky;
-  top: 0;
+  flex: none;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -110,11 +124,17 @@ p {
   border-radius: 50%;
 }
 
-/* Contenu : laisse la place à la barre du bas */
+/* Contenu : la seule partie qui défile */
 .content {
+  flex: 1;
+  min-height: 0;
   display: grid;
+  align-content: start;
   gap: 12px;
-  padding: 4px 16px calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 16px);
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .card {
@@ -195,15 +215,10 @@ p {
 
 /* Barre de navigation du bas */
 .tabbar {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  flex: none;
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  max-width: 600px;
-  margin: 0 auto;
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--card);
   border-top: 1px solid var(--border);

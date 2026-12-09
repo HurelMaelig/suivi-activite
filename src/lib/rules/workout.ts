@@ -55,6 +55,18 @@ export interface SessionPlan {
   extra: Exercise[] // ajoutés depuis une séance optionnelle (Épaules) car il reste du temps
   abs: Exercise | null
   minutes: number // durée estimée
+  linkNext: string[] // exercices de « main » enchaînés avec le suivant (superset, biset…)
+}
+
+// Groupes d'exercices liés : chaque exercice de `links` est enchaîné avec le suivant de la liste
+export function linkedGroups(ids: string[], links: string[] | undefined): string[][] {
+  const set = new Set(links ?? [])
+  const groups: string[][] = []
+  for (let i = 0; i < ids.length; i++) {
+    if (i > 0 && set.has(ids[i - 1])) groups[groups.length - 1].push(ids[i])
+    else groups.push([ids[i]])
+  }
+  return groups
 }
 
 export function planSession(
@@ -78,7 +90,20 @@ export function planSession(
       budget -= cost
     }
   }
+  // Exercices liés : si l'un est retenu, tout le groupe l'est, pour garder le superset entier
+  const templateIds = fromTemplate.map((e) => e.id)
+  const groups = linkedGroups(templateIds, template.links)
+  for (const g of groups) {
+    if (g.length > 1 && g.some((id) => chosen.has(id))) {
+      for (const id of g) {
+        if (chosen.has(id)) continue
+        chosen.add(id)
+        budget -= exerciseMinutes(byId.get(id)!)
+      }
+    }
+  }
   const main = fromTemplate.filter((e) => chosen.has(e.id))
+  const linkNext = groups.flatMap((g) => g.slice(0, -1))
 
   const extra: Exercise[] = []
   if (!template.optional) {
@@ -99,5 +124,5 @@ export function planSession(
 
   const all = [...main, ...extra, ...(abs ? [abs] : [])]
   const minutes = Math.round(WARMUP_MIN + all.reduce((s, e) => s + exerciseMinutes(e), 0))
-  return { main, extra, abs, minutes }
+  return { main, extra, abs, minutes, linkNext }
 }

@@ -232,7 +232,7 @@ function SuggestionCard({ workouts }: { workouts: Workout[] }) {
 
   const start = async () => {
     setBusy(true)
-    await startSession(template.name, template.id, list, workouts)
+    await startSession(template.name, template.id, list, workouts, plan.linkNext)
     location.hash = 'salle'
   }
 

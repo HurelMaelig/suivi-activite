@@ -7,8 +7,8 @@ Construite avec Vite, React et TypeScript. Hébergée sur GitHub Pages.
 ## Ce que fait l'app
 
 - **Accueil** : minutes d'activité, calories brûlées (estimées), pas (Garmin ou saisie manuelle), semaine en pastilles, séance suggérée, résumé des repas.
-- **Salle** : séance suggérée selon le temps disponible (45 / 60 / 75 min), saisie série par série, minuteur de repos, historique modifiable, gestion des exercices et des séances types.
-- **Cardio** : course, vélo, natation ; dernière sortie, kilomètres par semaine, volume conseillé (+10 % maximum par semaine), objectif annuel, import de fichiers FIT / GPX / CSV / ZIP.
+- **Salle** : séance suggérée selon le temps disponible (45 / 60 / 75 min), saisie série par série, minuteur de repos, historique modifiable, création de ses propres exercices (aussi pendant une séance), exercices liés en superset / biset / triset (repos à la fin du tour), gestion des séances types.
+- **Cardio** : course, vélo, natation ; dernière sortie, kilomètres par semaine, volume conseillé (+10 % maximum par semaine), objectif annuel, dénivelé positif (D+), import de fichiers FIT / GPX / CSV / ZIP.
 - **Repas** : calories et macros du jour, idées de plats, ajout depuis tes aliments, les recettes, Open Food Facts (recherche ou code-barres) ou en saisie libre.
 - **Stats** : totaux par jour, semaine, mois ou année, minutes par semaine, records personnels, courbe de poids.
 - **Réglages** : thème, profil, objectifs, besoins estimés, sauvegarde et import d'un fichier JSON, compte et synchronisation, connexion Garmin.

@@ -66,7 +66,8 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-const metaKey = () => `garmin:${currentUserId()}`
+// « garmin2 » : nouvelle clé pour réimporter une fois les 30 derniers jours et récupérer le D+
+const metaKey = () => `garmin2:${currentUserId()}`
 function readLast(): string | null {
   try {
     return localStorage.getItem(metaKey())
@@ -103,14 +104,17 @@ export async function removeGarminKey() {
 }
 
 // Range des activités importées (Garmin ou fichier) dans la base locale. Renvoie le nombre d'ajouts.
-export async function storeActivities(list: ImportedActivity[]): Promise<{ added: number; skipped: number }> {
+export async function storeActivities(list: ImportedActivity[]): Promise<{ added: number; skipped: number; touched: number }> {
   const now = new Date().toISOString()
-  const plan = planActivities(list, await db.cardio.toArray(), await db.workouts.toArray(), now)
+  const existing = await db.cardio.toArray()
+  const ids = new Set(existing.map((c) => c.id))
+  const plan = planActivities(list, existing, await db.workouts.toArray(), now)
   await db.transaction('rw', db.cardio, db.workouts, async () => {
     if (plan.cardio.length) await db.cardio.bulkPut(plan.cardio)
     if (plan.workouts.length) await db.workouts.bulkPut(plan.workouts)
   })
-  return { added: plan.cardio.length + plan.workouts.length, skipped: plan.skipped }
+  const updated = plan.cardio.filter((c) => ids.has(c.id)).length
+  return { added: plan.cardio.length + plan.workouts.length - updated, skipped: plan.skipped - updated, touched: updated }
 }
 
 const FIRST_DAYS = 30 // premier import : le dernier mois
@@ -134,7 +138,7 @@ export async function importGarmin(force = false) {
     const range = { startDate: start, endDate: end }
     const { activities } = await call<{ activities: GarminActivity[] }>({ action: 'activities', ...range })
     const { steps } = await call<{ steps: { date: string; steps: number }[] }>({ action: 'steps', ...range })
-    const { added } = await storeActivities(fromGarmin(activities))
+    const { added, touched } = await storeActivities(fromGarmin(activities))
     const stepRows = planSteps(steps, await db.steps.toArray(), new Date().toISOString())
     if (stepRows.length) await db.steps.bulkPut(stepRows)
     const now = new Date().toISOString()
@@ -144,7 +148,7 @@ export async function importGarmin(force = false) {
       lastImport: now,
       message: added ? `${added} nouvelle${added > 1 ? 's' : ''} activité${added > 1 ? 's' : ''} importée${added > 1 ? 's' : ''}.` : null,
     })
-    if (added || stepRows.length) scheduleSync(2000)
+    if (added || touched || stepRows.length) scheduleSync(2000)
   } catch (e) {
     const message = e instanceof Error ? e.message : FALLBACK
     set({ status: message === MESSAGES.garmin_not_connected ? 'disconnected' : 'error', message })

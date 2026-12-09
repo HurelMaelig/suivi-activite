@@ -13,6 +13,7 @@ export interface ImportedActivity {
   durationMin: number
   distanceKm: number
   avgHr: number | null
+  elevationM?: number | null // D+ en mètres
   name: string
   source: 'garmin' | 'fichier'
 }
@@ -47,8 +48,16 @@ export function planActivities(incoming: ImportedActivity[], existingCardio: Car
   const cardioAlive = existingCardio.filter((c) => !c.deleted)
   const gymDays = new Set(existingWorkouts.filter((w) => !w.deleted).map((w) => w.date))
   const plan: MergePlan = { cardio: [], workouts: [], skipped: 0 }
+  const byId = new Map(existingCardio.map((c) => [c.id, c]))
 
   for (const a of incoming) {
+    // Sortie déjà importée avant l'ajout du D+ : on complète seulement le D+
+    const known = byId.get(a.id)
+    if (known && !known.deleted && known.elevationM == null && a.elevationM != null && a.elevationM > 0) {
+      plan.cardio.push({ ...known, elevationM: Math.round(a.elevationM), updated_at: now })
+      plan.skipped++
+      continue
+    }
     if (ids.has(a.id) || !(a.durationMin > 0)) {
       plan.skipped++
       continue
@@ -88,6 +97,7 @@ export function planActivities(incoming: ImportedActivity[], existingCardio: Car
         distanceKm: Math.round(a.distanceKm * 1000) / 1000,
         durationMin: Math.round(a.durationMin * 10) / 10,
         avgHr: a.avgHr ? Math.round(a.avgHr) : null,
+        elevationM: a.elevationM != null && a.elevationM > 0 ? Math.round(a.elevationM) : null,
         source: a.source,
         notes: a.name,
         startTime: a.startTime,
@@ -124,6 +134,7 @@ export interface GarminActivity {
   durationSec: number
   distanceM: number
   avgHr: number | null
+  elevationM?: number | null
 }
 
 export function fromGarmin(list: GarminActivity[]): ImportedActivity[] {
@@ -139,6 +150,7 @@ export function fromGarmin(list: GarminActivity[]): ImportedActivity[] {
       durationMin: g.durationSec / 60,
       distanceKm: g.distanceM / 1000,
       avgHr: g.avgHr,
+      elevationM: g.elevationM ?? null,
       name: g.name,
       source: 'garmin',
     })

@@ -92,6 +92,14 @@ describe('import d’activités sans doublons', () => {
   })
 })
 
+describe('D+', () => {
+  it('complète le D+ d’une sortie déjà importée, sans la recréer', () => {
+    const plan = planActivities([run({ id: 'garmin-1', elevationM: 320 })], [cardio({ id: 'garmin-1' })], [], NOW)
+    expect(plan.cardio).toHaveLength(1)
+    expect(plan.cardio[0]).toMatchObject({ id: 'garmin-1', elevationM: 320 })
+  })
+})
+
 describe('pas quotidiens', () => {
   const manual: Steps = { id: 's1', updated_at: NOW, deleted: false, date: '2026-11-30', count: 5000, source: 'manuel' }
 
@@ -123,6 +131,7 @@ describe('réponse Garmin', () => {
         durationMin: 30,
         distanceKm: 1.5,
         avgHr: null,
+        elevationM: null,
         name: 'Natation',
         source: 'garmin',
       },

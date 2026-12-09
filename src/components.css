@@ -541,7 +541,7 @@ button.icon-button:disabled {
 /* Salle : séance en cours */
 .rest-banner {
   position: sticky;
-  top: calc(env(safe-area-inset-top) + 60px);
+  top: 0;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -736,4 +736,38 @@ button.icon-button:disabled {
 
 .status-list a {
   text-decoration: none;
+}
+
+/* Salle : exercices enchaînés (superset, biset…) */
+.link-label {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.linked-card {
+  border-left: 4px solid var(--green);
+}
+
+.linked-item {
+  padding-left: 10px;
+  border-left: 4px solid var(--green);
+}
+
+.link-toggle {
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  background: none;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.link-toggle.on {
+  color: var(--green);
+  font-weight: 600;
+  border: 1px solid var(--green);
 }

@@ -32,7 +32,7 @@ export function App() {
   useEffect(() => {
     const onChange = () => {
       setRoute(readRoute())
-      window.scrollTo(0, 0)
+      document.querySelector('.content')?.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)

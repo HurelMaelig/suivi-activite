@@ -7,7 +7,7 @@ import { garminKind, type ImportedActivity, type ImportKind } from './merge'
 const pad = (n: number) => String(n).padStart(2, '0')
 const localTime = (d: Date) => `${toKey(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 
-function activity(kind: ImportKind, start: Date, durationMin: number, distanceKm: number, avgHr: number | null, name: string): ImportedActivity {
+function activity(kind: ImportKind, start: Date, durationMin: number, distanceKm: number, avgHr: number | null, name: string, elevationM: number | null = null): ImportedActivity {
   const startTime = localTime(start)
   return {
     id: `fichier-${kind}-${startTime.replace(/\D/g, '')}`,
@@ -17,6 +17,7 @@ function activity(kind: ImportKind, start: Date, durationMin: number, distanceKm
     durationMin,
     distanceKm,
     avgHr,
+    elevationM,
     name,
     source: 'fichier',
   }
@@ -37,7 +38,8 @@ export async function readFit(bytes: Uint8Array, fallback: ImportKind): Promise<
     const kind = garminKind(`${s.sport ?? ''} ${s.subSport ?? ''}`) ?? (s.sport ? null : fallback)
     if (!kind) continue
     const hr = Number(s.avgHeartRate)
-    out.push(activity(kind, start, seconds / 60, Number(s.totalDistance ?? 0) / 1000, hr > 0 ? hr : null, ''))
+    const ascent = Number(s.totalAscent)
+    out.push(activity(kind, start, seconds / 60, Number(s.totalDistance ?? 0) / 1000, hr > 0 ? hr : null, '', ascent > 0 ? ascent : null))
   }
   return out
 }
@@ -51,6 +53,19 @@ function haversineKm(a: [number, number], b: [number, number]): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
 
+// D+ : somme des montées, en ignorant les variations de moins de 3 m (bruit du GPS)
+export function climb(eles: number[]): number {
+  let total = 0
+  let ref = eles[0]
+  for (const e of eles) {
+    if (e - ref >= 3) {
+      total += e - ref
+      ref = e
+    } else if (e < ref) ref = e
+  }
+  return Math.round(total)
+}
+
 export function readGpx(text: string, fallback: ImportKind): ImportedActivity[] {
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   if (doc.getElementsByTagName('parsererror').length) throw new Error('Fichier GPX illisible.')
@@ -62,7 +77,10 @@ export function readGpx(text: string, fallback: ImportKind): ImportedActivity[] 
     let first: Date | null = null
     let last: Date | null = null
     const hrs: number[] = []
+    const eles: number[] = []
     for (const p of points) {
+      const ele = Number(p.getElementsByTagName('ele')[0]?.textContent)
+      if (p.getElementsByTagName('ele').length && Number.isFinite(ele)) eles.push(ele)
       const pos: [number, number] = [Number(p.getAttribute('lat')), Number(p.getAttribute('lon'))]
       if (prev && Number.isFinite(pos[0]) && Number.isFinite(pos[1])) km += haversineKm(prev, pos)
       prev = pos
@@ -82,7 +100,7 @@ export function readGpx(text: string, fallback: ImportKind): ImportedActivity[] 
     const kind = (typeText && garminKind(typeText)) || fallback
     const name = trk.getElementsByTagName('name')[0]?.textContent?.trim() ?? ''
     const avgHr = hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : null
-    out.push(activity(kind, first, (last.getTime() - first.getTime()) / 60_000, km, avgHr, name))
+    out.push(activity(kind, first, (last.getTime() - first.getTime()) / 60_000, km, avgHr, name, eles.length > 1 ? climb(eles) : null))
   }
   return out
 }
@@ -186,6 +204,8 @@ export function readCsv(text: string, fallback: ImportKind): ImportedActivity[] 
     distance: findCol(headers, 'distance km', 'distance'),
     duration: findCol(headers, 'duree', 'time', 'temps', 'duration'),
     hr: findCol(headers, 'frequence cardiaque moyenne', 'fc moyenne', 'avg hr', 'fc'),
+    // « D+ » devient « d » une fois nettoyé : on le cherche à l'identique seulement
+    ascent: headers.includes('d') ? headers.indexOf('d') : findCol(headers, 'ascension totale', 'total ascent', 'denivele positif', 'denivele'),
   }
   if (col.date < 0 || col.duration < 0) throw new Error('CSV non reconnu : il faut au moins les colonnes Date et Durée.')
 
@@ -202,7 +222,8 @@ export function readCsv(text: string, fallback: ImportKind): ImportedActivity[] 
     // Natation : Garmin donne des mètres ; au-delà de 50, ce ne sont pas des km
     const km = kind === 'natation' && distance > 50 ? distance / 1000 : distance
     const hr = col.hr >= 0 ? parseNumber(cells[col.hr] ?? '') : NaN
-    out.push(activity(kind, start, minutes, km, hr > 0 ? hr : null, col.title >= 0 ? (cells[col.title] ?? '') : ''))
+    const up = col.ascent >= 0 ? parseNumber(cells[col.ascent] ?? '') : NaN
+    out.push(activity(kind, start, minutes, km, hr > 0 ? hr : null, col.title >= 0 ? (cells[col.title] ?? '') : '', up > 0 ? up : null))
   }
   return out
 }

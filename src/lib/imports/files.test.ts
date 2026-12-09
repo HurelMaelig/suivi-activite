@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { Encoder, Profile } from '@garmin/fitsdk'
 import { zipSync } from 'fflate'
-import { parseDurationText, parseNumber, readActivityFile, readCsv, readGpx } from './files'
+import { climb, parseDurationText, parseNumber, readActivityFile, readCsv, readGpx } from './files'
 
 describe('nombres et durées', () => {
   it('lit les nombres écrits à la française ou à l’anglaise', () => {
@@ -88,6 +88,7 @@ function fakeFit(sport: string, subSport: string): Uint8Array {
     totalElapsedTime: 3600,
     totalTimerTime: 3540,
     totalDistance: 10000,
+    totalAscent: 230,
     avgHeartRate: 148,
   } as FitMesg)
   return encoder.close()
@@ -96,7 +97,7 @@ function fakeFit(sport: string, subSport: string): Uint8Array {
 describe('FIT', () => {
   it('lit la séance d’un fichier de montre', async () => {
     const [a] = await readActivityFile('course.fit', fakeFit('running', 'generic'), 'velo')
-    expect(a).toMatchObject({ kind: 'course', durationMin: 59, distanceKm: 10, avgHr: 148, source: 'fichier' })
+    expect(a).toMatchObject({ kind: 'course', durationMin: 59, distanceKm: 10, avgHr: 148, elevationM: 230, source: 'fichier' })
   })
 
   it('lit un FIT dans une archive ZIP (export « original » de Garmin Connect)', async () => {
@@ -108,5 +109,18 @@ describe('FIT', () => {
 
   it('refuse un faux fichier FIT', async () => {
     await expect(readActivityFile('x.fit', new Uint8Array([1, 2, 3]), 'course')).rejects.toThrow()
+  })
+})
+
+describe('D+', () => {
+  it('additionne les montées en ignorant le bruit du GPS', () => {
+    expect(climb([100, 101, 100, 102, 110, 105, 120])).toBe(25)
+  })
+
+  it('lit le D+ d’un CSV Garmin et d’un GPX', () => {
+    const csv = ['"Type d’activité","Date","Distance","Durée","Ascension totale"', '"Trail","2026-11-30 07:00:00","12,0","01:30:00","540"'].join('\n')
+    expect(readCsv(csv, 'course')[0].elevationM).toBe(540)
+    const gpx = `<gpx><trk><trkseg><trkpt lat="48" lon="-1"><ele>100</ele><time>2026-11-30T09:00:00Z</time></trkpt><trkpt lat="48.01" lon="-1"><ele>150</ele><time>2026-11-30T09:10:00Z</time></trkpt></trkseg></trk></gpx>`
+    expect(readGpx(gpx, 'course')[0].elevationM).toBe(50)
   })
 })

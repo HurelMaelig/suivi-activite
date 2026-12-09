@@ -23,14 +23,16 @@ export async function startSession(
   templateId: string | null,
   exercises: Exercise[],
   workouts: Workout[],
+  linkNext: string[] = [],
 ): Promise<Workout> {
+  const linked = new Set(linkNext)
   const w = stamp<Workout>({
     date: today(),
     startedAt: nowIso(),
     templateId,
     name,
     durationMin: 0,
-    entries: exercises.map((e) => entryFor(e, workouts)),
+    entries: exercises.map((e, i) => ({ ...entryFor(e, workouts), ...(linked.has(e.id) && i < exercises.length - 1 ? { linkNext: true } : {}) })),
     feeling: null,
     finished: false,
   })

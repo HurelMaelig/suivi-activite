@@ -145,6 +145,7 @@ async function activities(token: string, start: string, end: string) {
         durationSec: num(a.duration) ?? num(a.elapsedDuration) ?? 0,
         distanceM: num(a.distance) ?? 0,
         avgHr: num(a.averageHR),
+        elevationM: num(a.elevationGain),
       })
     }
     if (list.length < limit) break

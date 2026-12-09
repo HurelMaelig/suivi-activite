@@ -10,8 +10,8 @@ import { exerciseHistory, isScheduledDeload, suggestLoad } from '../lib/rules/pr
 import { planSession } from '../lib/rules/workout'
 import { entryFor, startSession } from '../lib/session'
 import { MINUTES, useAvailableMinutes } from '../lib/prefs'
-import { ExercisesSheet, TemplatesSheet } from './salle/Manage'
-import { MUSCLE_LABEL } from '../lib/labels'
+import { ExerciseForm, ExercisesSheet, TemplatesSheet } from './salle/Manage'
+import { linkLabel, MUSCLE_LABEL } from '../lib/labels'
 
 export const FEELINGS: { value: Feeling; label: string }[] = [
   { value: 'facile', label: 'Facile' },
@@ -46,7 +46,7 @@ function SalleHome({ workouts, templates, exercises }: { workouts: Workout[]; te
       return
     }
     const plan = planSession(t, templates, exercises, workouts, Number(minutes))
-    await startSession(t.name, t.id, [...plan.main, ...plan.extra, ...(plan.abs ? [plan.abs] : [])], workouts)
+    await startSession(t.name, t.id, [...plan.main, ...plan.extra, ...(plan.abs ? [plan.abs] : [])], workouts, plan.linkNext)
   }
 
   return (
@@ -153,7 +153,7 @@ function useNow(intervalMs: number) {
 function ActiveSession({ workout, workouts, exercises }: { workout: Workout; workouts: Workout[]; exercises: Exercise[] }) {
   const now = useNow(500)
   const [restEnd, setRestEndState] = useState<number | null>(readRestEnd)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<'list' | 'create' | null>(null)
   const byId = new Map(exercises.map((e) => [e.id, e]))
   const deload = isScheduledDeload(workouts, today())
 
@@ -182,6 +182,14 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
     })
   const setEntry = (i: number, fn: (e: WorkoutEntry) => void) => update((w) => fn(w.entries[i]))
 
+  // Groupes d'exercices enchaînés (superset, biset…) : indices consécutifs liés par linkNext
+  const groupOf: number[][] = []
+  workout.entries.forEach((_, i) => {
+    if (i > 0 && workout.entries[i - 1].linkNext) groupOf[i] = groupOf[i - 1]
+    else groupOf[i] = []
+    groupOf[i].push(i)
+  })
+
   const elapsedMin = (now - Date.parse(workout.startedAt)) / 60_000
   const doneSets = workout.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0)
 
@@ -194,7 +202,7 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
     next.finished = true
     setRestEnd(null)
     await save(db.workouts, next)
-    window.scrollTo(0, 0)
+    document.querySelector('.content')?.scrollTo(0, 0)
   }
 
   return (
@@ -232,8 +240,15 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
       {workout.entries.map((entry, i) => {
         const ex = byId.get(entry.exerciseId)
         const tip = ex ? suggestLoad(ex, exerciseHistory(workouts, ex.id), deload) : null
+        const group = groupOf[i]
+        const inGroup = group.length > 1
         return (
-          <section className="card" key={entry.exerciseId + i}>
+          <section className={`card ${inGroup ? 'linked-card' : ''}`} key={entry.exerciseId + i}>
+            {inGroup && group[0] === i && (
+              <p className="link-label">
+                {linkLabel(group.map((k) => byId.get(workout.entries[k].exerciseId)?.muscle ?? 'autre'))} : enchaîne les exercices, repos à la fin du tour
+              </p>
+            )}
             <div className="card-title">
               <h2>{entry.name}</h2>
               {ex?.muscle === 'abdos' && <span className="tag">abdos</span>}
@@ -290,7 +305,16 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
                       onClick={() => {
                         const doneNow = !s.done
                         setEntry(i, (e) => (e.sets[j].done = doneNow))
-                        if (doneNow) setRestEnd(Date.now() + (ex?.restSec ?? 90) * 1000)
+                        if (!doneNow) return
+                        // Superset : pas de repos tant que le tour n'est pas fini
+                        const others = group.filter((k) => k !== i)
+                        const roundDone = others.every((k) => {
+                          const st = workout.entries[k].sets[j]
+                          return !st || st.done
+                        })
+                        if (!roundDone) return setRestEnd(null)
+                        const rest = Math.max(...group.map((k) => byId.get(workout.entries[k].exerciseId)?.restSec ?? 90))
+                        setRestEnd(Date.now() + rest * 1000)
                       }}
                     >
                       <IconCheck />
@@ -320,15 +344,35 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
               >
                 <IconMinus /> Série
               </button>
-              <button type="button" className="button ghost-danger" onClick={() => update((w) => void w.entries.splice(i, 1))}>
+              <button
+                type="button"
+                className="button ghost-danger"
+                onClick={() =>
+                  update((w) => {
+                    // L'exercice d'avant reste lié seulement si celui-ci l'était aussi
+                    if (i > 0 && w.entries[i - 1].linkNext) w.entries[i - 1].linkNext = !!w.entries[i].linkNext
+                    w.entries.splice(i, 1)
+                  })
+                }
+              >
                 Retirer
               </button>
             </div>
+            {i < workout.entries.length - 1 && (
+              <button
+                type="button"
+                className={`link-toggle ${entry.linkNext ? 'on' : ''}`}
+                aria-pressed={!!entry.linkNext}
+                onClick={() => setEntry(i, (e) => (e.linkNext = !e.linkNext))}
+              >
+                {entry.linkNext ? 'Lié à l’exercice suivant (toucher pour délier)' : 'Lier à l’exercice suivant (superset, biset)'}
+              </button>
+            )}
           </section>
         )
       })}
 
-      <button type="button" className="button" onClick={() => setAdding(true)}>
+      <button type="button" className="button" onClick={() => setAdding('list')}>
         <IconPlus size={20} /> Ajouter un exercice
       </button>
 
@@ -347,8 +391,11 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
         <DeleteButton label="Abandonner la séance" onConfirm={() => remove(db.workouts, workout.id).then(() => setRestEnd(null))} />
       </section>
 
-      {adding && (
-        <Sheet title="Ajouter un exercice" onClose={() => setAdding(false)}>
+      {adding === 'list' && (
+        <Sheet title="Ajouter un exercice" onClose={() => setAdding(null)}>
+          <button type="button" className="button primary" onClick={() => setAdding('create')}>
+            <IconPlus size={20} /> Créer un nouvel exercice
+          </button>
           <ul className="row-list">
             {exercises.map((e) => (
               <li key={e.id}>
@@ -357,7 +404,7 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
                   className="row"
                   onClick={() => {
                     update((w) => void w.entries.push(entryFor(e, workouts)))
-                    setAdding(false)
+                    setAdding(null)
                   }}
                 >
                   <span className="row-title">{e.name}</span>
@@ -367,6 +414,14 @@ function ActiveSession({ workout, workouts, exercises }: { workout: Workout; wor
             ))}
           </ul>
         </Sheet>
+      )}
+      {adding === 'create' && (
+        <ExerciseForm
+          exercise={null}
+          onDone={() => setAdding(null)}
+          onClose={() => setAdding(null)}
+          onSaved={(e) => void update((w) => void w.entries.push(entryFor(e, workouts)))}
+        />
       )}
     </>
   )

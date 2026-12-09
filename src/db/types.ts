@@ -5,7 +5,7 @@ export interface Base {
   deleted: boolean // suppression douce : la ligne reste, marquée supprimée
 }
 
-export type Muscle = 'dos' | 'pecs' | 'jambes' | 'epaules' | 'biceps' | 'triceps' | 'abdos'
+export type Muscle = 'dos' | 'pecs' | 'jambes' | 'fessiers' | 'mollets' | 'epaules' | 'biceps' | 'triceps' | 'avant-bras' | 'abdos' | 'autre'
 
 export interface Exercise extends Base {
   name: string
@@ -23,6 +23,7 @@ export interface Template extends Base {
   exerciseIds: string[]
   optional: boolean // séance proposée seulement s'il reste du temps (ex. Épaules)
   order: number
+  links?: string[] // exercices liés au suivant de la liste (superset, biset…)
 }
 
 export interface WorkSet {
@@ -35,6 +36,7 @@ export interface WorkoutEntry {
   exerciseId: string
   name: string
   sets: WorkSet[]
+  linkNext?: boolean // enchaîné avec l'exercice suivant (superset, biset…)
 }
 
 export type Feeling = 'facile' | 'correct' | 'dur'
@@ -62,6 +64,7 @@ export interface Cardio extends Base {
   source: 'manuelle' | 'strava' | 'garmin' | 'fichier'
   notes: string
   startTime?: string // heure de début « AAAA-MM-JJ HH:MM:SS » (activités importées)
+  elevationM?: number | null // dénivelé positif (D+), en mètres
 }
 
 // Valeurs pour 100 g

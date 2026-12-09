@@ -58,7 +58,7 @@ export function suggestLoad(ex: Exercise, history: ExerciseSession[], scheduledD
   }
 
   const weight = topWeight(last)
-  const step = ex.muscle === 'jambes' ? 5 : 2.5
+  const step = ex.muscle === 'jambes' || ex.muscle === 'fessiers' ? 5 : 2.5
 
   // 3 séances d'affilée sans progrès (il faut donc 4 séances pour comparer)
   const recent = history.slice(-4)
